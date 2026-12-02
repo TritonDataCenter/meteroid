@@ -17,6 +17,8 @@ tax = Tax
 amount = Total (excl. tax)
 subtotal = Subtotal
 total-due = Total Due
+total = Total
+credits-applied = Credits Applied
 legal-info = Legal Information
 vat-exempt-legal = Tax not applicable
 exchange-rate-info = Exchange rate on {$date}:  {$equality} | Total amount converted = {$amount_converted}

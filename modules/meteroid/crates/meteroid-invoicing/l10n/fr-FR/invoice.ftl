@@ -17,6 +17,8 @@ tax = Taxe
 amount = Total HT
 subtotal = Sous-total
 total-due = Total dû
+total = Total
+credits-applied = Crédits appliqués
 legal-info = Informations légales
 vat-exempt-legal = TVA non applicable - art. 259-1 du CGI
 exchange-rate-info = Taux de change au {$date}:  {$equality} | Montant total converti = {$amount_converted}

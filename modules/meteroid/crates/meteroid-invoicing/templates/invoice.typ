@@ -21,6 +21,8 @@
   discount,
   tax_breakdown,
   translations,
+  applied_credits: 0,        // customer balance deducted from total_amount
+  amount_due: none,          // total_amount minus applied_credits; none means total_amount
   pay_online_url: none,
   payment_status: "unpaid",  // "paid", "partially_paid", or "unpaid"
   transactions: (),  // list of transactions
@@ -64,6 +66,9 @@
     }
   }
 
+  // What the customer still has to pay: the total less any customer balance applied
+  let due_amount = if amount_due == none { total_amount } else { amount_due }
+
   // Import custom font
   let inter = "inter"
 
@@ -86,11 +91,11 @@
             #show link: underline
             #link("https://meteroid.com?utm_source=invoice", [
               #text(font: inter, size: 8pt, fill: color.heading, [Billing automation for SaaS])
-            ]) • #number • #format_amount(total_amount) #translations.due_label #due_date
+            ]) • #number • #format_amount(due_amount) #translations.due_label #due_date
           ])
         } else {
           text(font: inter, size: 8pt, fill: color.footer_text, [
-            #number • #format_amount(total_amount) #translations.due_label #due_date
+            #number • #format_amount(due_amount) #translations.due_label #due_date
           ])
         },
 
@@ -218,7 +223,7 @@
     [
       #align(right, [
         #text(size: 16pt, weight: "bold", fill: color.heading, [
-          #format_amount(total_amount)
+          #format_amount(due_amount)
         ])
          #text(size: 12pt, weight: "bold", fill: color.heading, [
           #translations.due_label #due_date
@@ -479,8 +484,22 @@
           }
         },
 
-        text(weight: "medium", size: 12pt, fill: color.heading, translations.total_due),
-        align(right, text(weight: "medium", size: 12pt, fill: color.heading, format_amount(total_amount))),
+        // With a customer balance applied, show the total, the deduction, then what is left to pay
+        ..if applied_credits > 0 {
+          (
+            text(fill: color.accent, translations.total),
+            align(right, text(weight: "regular", format_amount(total_amount))),
+            text(fill: color.accent, translations.credits_applied),
+            align(right, text(weight: "regular", "-" + format_amount(applied_credits))),
+            text(weight: "medium", size: 12pt, fill: color.heading, translations.amount_due),
+            align(right, text(weight: "medium", size: 12pt, fill: color.heading, format_amount(due_amount))),
+          )
+        } else {
+          (
+            text(weight: "medium", size: 12pt, fill: color.heading, translations.total_due),
+            align(right, text(weight: "medium", size: 12pt, fill: color.heading, format_amount(total_amount))),
+          )
+        },
       )
     ])
   ))

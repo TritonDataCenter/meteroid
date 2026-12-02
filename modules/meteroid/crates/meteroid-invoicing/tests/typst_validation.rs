@@ -5,6 +5,7 @@ use meteroid_invoicing::credit_note_model::{
 };
 use meteroid_invoicing::model::{Coupon, Flags, PaymentStatus, TaxBreakdownItem};
 use meteroid_invoicing::pdf::{CreditNotePdfGenerator, PdfGenerator, TypstCreditNotePdfGenerator};
+use meteroid_invoicing::typst_render::TypstInvoiceRenderer;
 use meteroid_invoicing::{
     model::{
         Address, Customer, Invoice, InvoiceLine, InvoiceMetadata, InvoiceSubLine, Organization,
@@ -16,6 +17,7 @@ use rust_decimal::Decimal;
 use rusty_money::{Money, iso};
 use std::collections::HashMap;
 use std::str::FromStr;
+use typst::layout::{Frame, FrameItem};
 
 #[tokio::test]
 async fn test_typst_invoice_generation_validates_template() {
@@ -87,6 +89,138 @@ async fn test_typst_invoice_with_multiple_languages() {
     );
 }
 
+#[test]
+fn test_invoice_with_applied_credits_shows_credit_line_and_amount_due() {
+    let cases = [
+        (
+            "en-US",
+            [
+                "Total",
+                "€ 120",
+                "Credits Applied",
+                "-€ 20.5",
+                "Amount Due",
+                "€ 99.5",
+            ],
+            "€ 99.5 due",
+        ),
+        (
+            "fr-FR",
+            [
+                "Total",
+                "120 €",
+                "Crédits appliqués",
+                "-20.5 €",
+                "Montant dû",
+                "99.5 €",
+            ],
+            "99.5 € dû le",
+        ),
+    ];
+
+    for (lang, totals, footer) in cases {
+        let mut invoice = create_minimal_invoice();
+        invoice.lang = lang.to_string();
+        invoice.metadata.applied_credits = Money::from_minor(2050, iso::find("EUR").unwrap());
+
+        let text = rendered_text(&invoice);
+
+        assert_contains_run(&text, &totals);
+        assert!(!text.iter().any(|t| t == "Total Due" || t == "Total dû"));
+        assert!(text.iter().any(|t| t.contains(footer)), "{lang}: {text:?}");
+    }
+}
+
+#[test]
+fn test_invoice_without_applied_credits_shows_total_due() {
+    let text = rendered_text(&create_minimal_invoice());
+
+    assert_contains_run(&text, &["VAT 20% 2000%", "€ 20", "Total Due", "€ 120"]);
+    assert!(
+        !text
+            .iter()
+            .any(|t| t == "Credits Applied" || t == "Amount Due")
+    );
+    assert!(text.iter().any(|t| t.contains("€ 120 due")), "{text:?}");
+}
+
+#[test]
+fn test_invoice_fully_covered_by_credits_shows_zero_amount_due() {
+    let mut invoice = create_minimal_invoice();
+    invoice.metadata.applied_credits = Money::from_major(120, iso::find("EUR").unwrap());
+
+    let text = rendered_text(&invoice);
+
+    assert_contains_run(
+        &text,
+        &[
+            "Total",
+            "€ 120",
+            "Credits Applied",
+            "-€ 120",
+            "Amount Due",
+            "€ 0",
+        ],
+    );
+    assert!(text.iter().any(|t| t.contains("€ 0 due")), "{text:?}");
+}
+
+#[test]
+fn test_amount_at_top_of_page_is_what_is_left_to_pay() {
+    let mut invoice = create_minimal_invoice();
+    invoice.metadata.applied_credits = Money::from_minor(2050, iso::find("EUR").unwrap());
+
+    let text = rendered_text(&invoice);
+
+    assert_contains_run(&text, &["€ 99.5 ", "due January 15, 2025"]);
+}
+
+#[test]
+fn test_negative_total_without_credits_prints_the_total_everywhere() {
+    let mut invoice = create_minimal_invoice();
+    invoice.metadata.total_amount = Money::from_major(-20, iso::find("EUR").unwrap());
+
+    let text = rendered_text(&invoice);
+
+    assert_contains_run(&text, &["€ −20 ", "due January 15, 2025"]);
+    assert_contains_run(&text, &["Total Due", "€ −20"]);
+    assert!(text.iter().any(|t| t.contains("€ −20 due")), "{text:?}");
+}
+
+/// The text runs of the laid-out invoice, in reading order.
+fn rendered_text(invoice: &Invoice) -> Vec<String> {
+    let renderer = TypstInvoiceRenderer::new().expect("Failed to create TypstInvoiceRenderer");
+    let document = renderer
+        .render_invoice(invoice)
+        .expect("Failed to render invoice");
+
+    let mut text = Vec::new();
+    for page in document.pages() {
+        collect_text(&page.frame, &mut text);
+    }
+    text
+}
+
+fn collect_text(frame: &Frame, text: &mut Vec<String>) {
+    for (_, item) in frame.items() {
+        match item {
+            FrameItem::Group(group) => collect_text(&group.frame, text),
+            FrameItem::Text(run) => text.push(run.text.to_string()),
+            _ => {}
+        }
+    }
+}
+
+fn assert_contains_run(text: &[String], expected: &[&str]) {
+    let found = text.windows(expected.len()).any(|window| {
+        window
+            .iter()
+            .map(String::as_str)
+            .eq(expected.iter().copied())
+    });
+    assert!(found, "expected {expected:?} in {text:?}");
+}
+
 fn create_minimal_invoice() -> Invoice {
     let issue_date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
     let due_date = NaiveDate::from_ymd_opt(2025, 1, 15).unwrap();
@@ -151,6 +285,7 @@ fn create_minimal_invoice() -> Invoice {
                 whitelabel: Some(false),
             },
             discount: Money::from_major(0, eur),
+            applied_credits: Money::from_major(0, eur),
             purchase_order: Some("some order".to_string()),
             parent_invoice_number: None,
             parent_invoice_date: None,
@@ -253,6 +388,7 @@ fn create_full_invoice() -> Invoice {
                 whitelabel: Some(false),
             },
             discount: Money::from_major(0, eur),
+            applied_credits: Money::from_major(0, eur),
             purchase_order: Some("some order".to_string()),
             parent_invoice_number: None,
             parent_invoice_date: None,
