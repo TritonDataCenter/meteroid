@@ -21,7 +21,7 @@
   inputs.discount,
   inputs.tax_breakdown,
   inputs.translations,
-  applied_credits: inputs.at("applied_credits", default: 0),
+  prepaid_amount: inputs.at("prepaid_amount", default: 0),
   amount_due: inputs.at("amount_due", default: none),
   pay_online_url: inputs.at("pay_online_url", default: none),
   payment_status: inputs.at("payment_status", default: "unpaid"),

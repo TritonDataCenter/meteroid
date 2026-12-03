@@ -97,8 +97,8 @@ fn test_invoice_with_applied_credits_shows_credit_line_and_amount_due() {
             [
                 "Total",
                 "€ 120",
-                "Credits Applied",
-                "-€ 20.5",
+                "Credits applied",
+                "−€ 20.5",
                 "Amount Due",
                 "€ 99.5",
             ],
@@ -109,8 +109,8 @@ fn test_invoice_with_applied_credits_shows_credit_line_and_amount_due() {
             [
                 "Total",
                 "120 €",
-                "Crédits appliqués",
-                "-20.5 €",
+                "Crédit appliqué",
+                "−20.5 €",
                 "Montant dû",
                 "99.5 €",
             ],
@@ -121,7 +121,7 @@ fn test_invoice_with_applied_credits_shows_credit_line_and_amount_due() {
     for (lang, totals, footer) in cases {
         let mut invoice = create_minimal_invoice();
         invoice.lang = lang.to_string();
-        invoice.metadata.applied_credits = Money::from_minor(2050, iso::find("EUR").unwrap());
+        invoice.metadata.prepaid_amount = Money::from_minor(2050, iso::find("EUR").unwrap());
 
         let text = rendered_text(&invoice);
 
@@ -139,36 +139,81 @@ fn test_invoice_without_applied_credits_shows_total_due() {
     assert!(
         !text
             .iter()
-            .any(|t| t == "Credits Applied" || t == "Amount Due")
+            .any(|t| t == "Credits applied" || t == "Amount Due" || t == "Nothing to pay")
     );
     assert!(text.iter().any(|t| t.contains("€ 120 due")), "{text:?}");
 }
 
 #[test]
-fn test_invoice_fully_covered_by_credits_shows_zero_amount_due() {
-    let mut invoice = create_minimal_invoice();
-    invoice.metadata.applied_credits = Money::from_major(120, iso::find("EUR").unwrap());
+fn test_invoice_fully_covered_by_credits_has_nothing_to_pay() {
+    let cases = [
+        (
+            "en-US",
+            [
+                "Total",
+                "€ 120",
+                "Credits applied",
+                "−€ 120",
+                "Amount Due",
+                "€ 0",
+            ],
+            "Nothing to pay",
+            "due January 15, 2025",
+        ),
+        (
+            "fr-FR",
+            [
+                "Total",
+                "120 €",
+                "Crédit appliqué",
+                "−120 €",
+                "Montant dû",
+                "0 €",
+            ],
+            "Rien à payer",
+            "dû le 15 janvier 2025",
+        ),
+    ];
 
-    let text = rendered_text(&invoice);
+    for (lang, totals, nothing_to_pay, due) in cases {
+        let mut invoice = create_minimal_invoice();
+        invoice.lang = lang.to_string();
+        invoice.metadata.prepaid_amount = Money::from_major(120, iso::find("EUR").unwrap());
 
-    assert_contains_run(
-        &text,
-        &[
-            "Total",
-            "€ 120",
-            "Credits Applied",
-            "-€ 120",
-            "Amount Due",
-            "€ 0",
-        ],
-    );
-    assert!(text.iter().any(|t| t.contains("€ 0 due")), "{text:?}");
+        let text = rendered_text(&invoice);
+
+        assert_contains_run(&text, &totals);
+        assert!(text.iter().any(|t| t == nothing_to_pay), "{lang}: {text:?}");
+        assert!(
+            text.iter()
+                .any(|t| t.ends_with(&format!(" • {nothing_to_pay}"))),
+            "{lang}: {text:?}"
+        );
+        assert!(!text.iter().any(|t| t.contains(due)), "{lang}: {text:?}");
+    }
+}
+
+#[test]
+fn test_pay_online_is_offered_only_while_something_is_due() {
+    let eur = iso::find("EUR").unwrap();
+    for (prepaid, offered) in [
+        (Money::from_minor(2050, eur), true),
+        (Money::from_major(120, eur), false),
+    ] {
+        let mut invoice = create_minimal_invoice();
+        invoice.metadata.payment_url = Some("https://pay.example.com/invoice/min-001".to_string());
+        invoice.metadata.prepaid_amount = prepaid;
+
+        let text = rendered_text(&invoice);
+
+        assert_eq!(text.iter().any(|t| t == "Pay online"), offered, "{text:?}");
+    }
 }
 
 #[test]
 fn test_amount_at_top_of_page_is_what_is_left_to_pay() {
     let mut invoice = create_minimal_invoice();
-    invoice.metadata.applied_credits = Money::from_minor(2050, iso::find("EUR").unwrap());
+    invoice.metadata.prepaid_amount = Money::from_minor(2050, iso::find("EUR").unwrap());
 
     let text = rendered_text(&invoice);
 
@@ -285,7 +330,7 @@ fn create_minimal_invoice() -> Invoice {
                 whitelabel: Some(false),
             },
             discount: Money::from_major(0, eur),
-            applied_credits: Money::from_major(0, eur),
+            prepaid_amount: Money::from_major(0, eur),
             purchase_order: Some("some order".to_string()),
             parent_invoice_number: None,
             parent_invoice_date: None,
@@ -388,7 +433,7 @@ fn create_full_invoice() -> Invoice {
                 whitelabel: Some(false),
             },
             discount: Money::from_major(0, eur),
-            applied_credits: Money::from_major(0, eur),
+            prepaid_amount: Money::from_major(0, eur),
             purchase_order: Some("some order".to_string()),
             parent_invoice_number: None,
             parent_invoice_date: None,
