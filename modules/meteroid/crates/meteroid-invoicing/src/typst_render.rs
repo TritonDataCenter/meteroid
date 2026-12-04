@@ -277,6 +277,8 @@ pub struct TypstInvoiceContent {
     // TODO add discounts
     pub tax_amount: f64,
     pub total_amount: f64,
+    pub prepaid_amount: f64,
+    pub amount_due: f64,
     pub currency_code: String,
     pub currency_symbol: String,
     pub memo: Option<String>,
@@ -330,6 +332,9 @@ impl From<&Invoice> for TypstInvoiceContent {
             "amount" => invoice_l10n.amount().into_value(),
             "subtotal" => invoice_l10n.subtotal().into_value(),
             "total_due" => invoice_l10n.total_due().into_value(),
+            "total" => invoice_l10n.total().into_value(),
+            "credits_applied" => invoice_l10n.credits_applied().into_value(),
+            "nothing_to_pay" => invoice_l10n.nothing_to_pay().into_value(),
             "legal_info" => invoice_l10n.legal_info().into_value(),
             "vat_exempt_legal" => invoice_l10n.vat_exempt_legal().into_value(),
             "payment_status" => invoice_l10n.payment_status().into_value(),
@@ -455,6 +460,13 @@ impl From<&Invoice> for TypstInvoiceContent {
             .amount()
             .to_f64()
             .unwrap_or(0.0);
+        let prepaid_amount = invoice
+            .metadata
+            .prepaid_amount
+            .amount()
+            .to_f64()
+            .unwrap_or(0.0);
+        let amount_due = invoice.metadata.amount_due().to_f64().unwrap_or(0.0);
 
         let discount = invoice.metadata.discount.amount().to_f64().unwrap_or(0.0);
 
@@ -469,6 +481,8 @@ impl From<&Invoice> for TypstInvoiceContent {
             subtotal,
             tax_amount,
             total_amount,
+            prepaid_amount,
+            amount_due,
             currency_code,
             currency_symbol: currency_symbol.to_string(),
             memo: invoice.metadata.memo.clone(),

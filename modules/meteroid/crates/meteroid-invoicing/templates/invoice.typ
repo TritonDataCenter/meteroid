@@ -21,6 +21,8 @@
   discount,
   tax_breakdown,
   translations,
+  prepaid_amount: 0,         // customer balance deducted from total_amount
+  amount_due: none,          // total_amount minus prepaid_amount; none means total_amount
   pay_online_url: none,
   payment_status: "unpaid",  // "paid", "partially_paid", or "unpaid"
   transactions: (),  // list of transactions
@@ -64,6 +66,13 @@
     }
   }
 
+  // What the customer still has to pay: the total less any customer balance applied
+  let due_amount = if amount_due == none { total_amount } else { amount_due }
+  // Credit covered it all: no due date to state and nothing to pay online. Only with credit
+  // applied, so a zero or negative total without credit still prints as before.
+  let nothing_due = prepaid_amount > 0 and due_amount <= 0
+  let due_summary = if nothing_due [#translations.nothing_to_pay] else [#format_amount(due_amount) #translations.due_label #due_date]
+
   // Import custom font
   let inter = "inter"
 
@@ -86,11 +95,11 @@
             #show link: underline
             #link("https://meteroid.com?utm_source=invoice", [
               #text(font: inter, size: 8pt, fill: color.heading, [Billing automation for SaaS])
-            ]) • #number • #format_amount(total_amount) #translations.due_label #due_date
+            ]) • #number • #due_summary
           ])
         } else {
           text(font: inter, size: 8pt, fill: color.footer_text, [
-            #number • #format_amount(total_amount) #translations.due_label #due_date
+            #number • #due_summary
           ])
         },
 
@@ -217,12 +226,16 @@
     // Amount due section with prominent display
     [
       #align(right, [
-        #text(size: 16pt, weight: "bold", fill: color.heading, [
-          #format_amount(total_amount)
-        ])
-         #text(size: 12pt, weight: "bold", fill: color.heading, [
-          #translations.due_label #due_date
-        ])
+        #if nothing_due {
+          text(size: 16pt, weight: "bold", fill: color.heading, translations.nothing_to_pay)
+        } else [
+          #text(size: 16pt, weight: "bold", fill: color.heading, [
+            #format_amount(due_amount)
+          ])
+           #text(size: 12pt, weight: "bold", fill: color.heading, [
+            #translations.due_label #due_date
+          ])
+        ]
 
 
         #if memo != none {
@@ -234,7 +247,7 @@
         #v(4pt)
 
         // Add payment button with url link if provided
-        #if pay_online_url != none {
+        #if pay_online_url != none and not nothing_due {
           link(pay_online_url,
             box(
               fill: color.button,
@@ -479,8 +492,22 @@
           }
         },
 
-        text(weight: "medium", size: 12pt, fill: color.heading, translations.total_due),
-        align(right, text(weight: "medium", size: 12pt, fill: color.heading, format_amount(total_amount))),
+        // With a customer balance applied, show the total, the deduction, then what is left to pay
+        ..if prepaid_amount > 0 {
+          (
+            text(fill: color.accent, translations.total),
+            align(right, text(weight: "regular", format_amount(total_amount))),
+            text(fill: color.accent, translations.credits_applied),
+            align(right, text(weight: "regular", sym.minus + format_amount(prepaid_amount))),
+            text(weight: "medium", size: 12pt, fill: color.heading, translations.amount_due),
+            align(right, text(weight: "medium", size: 12pt, fill: color.heading, format_amount(due_amount))),
+          )
+        } else {
+          (
+            text(weight: "medium", size: 12pt, fill: color.heading, translations.total_due),
+            align(right, text(weight: "medium", size: 12pt, fill: color.heading, format_amount(total_amount))),
+          )
+        },
       )
     ])
   ))

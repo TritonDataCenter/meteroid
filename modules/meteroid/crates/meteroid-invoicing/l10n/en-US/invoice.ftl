@@ -17,6 +17,10 @@ tax = Tax
 amount = Total (excl. tax)
 subtotal = Subtotal
 total-due = Total Due
+total = Total
+credits-applied = Credits applied
+# A finalized invoice with nothing left to collect.
+nothing-to-pay = Nothing to pay
 legal-info = Legal Information
 vat-exempt-legal = Tax not applicable
 exchange-rate-info = Exchange rate on {$date}:  {$equality} | Total amount converted = {$amount_converted}

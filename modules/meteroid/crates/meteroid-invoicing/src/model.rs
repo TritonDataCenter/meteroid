@@ -88,6 +88,8 @@ pub struct InvoiceMetadata {
     pub tax_amount: Price,
     pub total_amount: Price,
     pub discount: Price,
+    /// Customer balance deducted from `total_amount`; zero when no balance was used.
+    pub prepaid_amount: Price,
     pub currency: &'static iso::Currency,
     pub due_date: chrono::NaiveDate,
     pub memo: Option<String>,
@@ -96,6 +98,16 @@ pub struct InvoiceMetadata {
     pub purchase_order: Option<String>,
     pub parent_invoice_number: Option<String>,
     pub parent_invoice_date: Option<chrono::NaiveDate>,
+}
+
+impl InvoiceMetadata {
+    /// What the customer still owes once their balance is applied. Payments are left out, as
+    /// they are everywhere else in the totals block, so the printed lines add up on their own.
+    /// Not floored at zero: a credit never exceeds the total, and a negative total (a refund
+    /// invoice) has to print as it always has.
+    pub fn amount_due(&self) -> Decimal {
+        self.total_amount.amount() - self.prepaid_amount.amount()
+    }
 }
 
 #[derive(Default)]

@@ -566,6 +566,7 @@ mod mapper {
             tax_amount: rusty_money::Money::from_minor(invoice.tax_amount, currency),
             subtotal: rusty_money::Money::from_minor(invoice.subtotal, currency),
             discount: rusty_money::Money::from_minor(invoice.discount, currency),
+            prepaid_amount: rusty_money::Money::from_minor(invoice.applied_credits, currency),
             memo: invoice.memo.clone(),
             payment_url,
             flags: Flags {
